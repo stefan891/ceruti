@@ -1,0 +1,609 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>CompareView AI - Modular Classes</title>
+
+    <!-- LIBRARIES -->
+    <script src="https://cdn.tailwindcss.com"></script>
+    <script src="https://unpkg.com/lucide@latest"></script>
+    <!-- Firebase Compat Libraries (Required for this environment) -->
+    <script src="https://www.gstatic.com/firebasejs/10.7.1/firebase-app-compat.js"></script>
+    <script src="https://www.gstatic.com/firebasejs/10.7.1/firebase-auth-compat.js"></script>
+    <script src="https://www.gstatic.com/firebasejs/10.7.1/firebase-firestore-compat.js"></script>
+    <!-- Added Analytics Compat -->
+    <script src="https://www.gstatic.com/firebasejs/10.7.1/firebase-analytics-compat.js"></script>
+
+    <style>
+        /* GLOBAL STYLES (style.css) */
+        ::-webkit-scrollbar { width: 8px; }
+        ::-webkit-scrollbar-track { background: #0f172a; }
+        ::-webkit-scrollbar-thumb { background: #334155; border-radius: 4px; }
+        ::-webkit-scrollbar-thumb:hover { background: #475569; }
+        .clip-layer { transition: clip-path 0.05s linear; }
+        .grid-image-container { overflow: hidden; cursor: grab; touch-action: none; position: relative; }
+        .grid-image-container:active { cursor: grabbing; }
+        .sync-transform { transform-origin: 0 0; transition: transform 0.1s cubic-bezier(0.1, 0.7, 1.0, 0.1); will-change: transform; width: 100%; height: 100%; object-fit: contain; }
+        .admin-only { transition: opacity 0.3s ease; }
+        .admin-locked .admin-only { display: none !important; }
+    </style>
+</head>
+<body class="bg-slate-950 text-slate-100 font-sans select-none overflow-x-hidden min-h-screen flex flex-col items-center py-8 px-4 admin-locked" id="body-app">
+
+<!-- HEADER -->
+<header class="mb-6 text-center max-w-2xl">
+    <div class="flex items-center justify-center gap-2 mb-2">
+        <i data-lucide="blocks" class="text-teal-400 w-6 h-6"></i>
+        <h1 class="text-3xl font-bold bg-gradient-to-r from-teal-400 to-blue-500 bg-clip-text text-transparent">
+            CompareView Modular
+        </h1>
+    </div>
+    <p class="text-slate-400 text-sm">Connected to project: ceruti-96c86</p>
+</header>
+
+<!-- NAVIGATION -->
+<div class="flex bg-slate-800 p-1 rounded-lg border border-slate-700 mb-6">
+    <button id="btn-view-slider" class="flex items-center gap-2 px-4 py-2 rounded-md text-sm font-medium transition-all bg-slate-700 text-teal-400 shadow-sm">
+        <i data-lucide="layers" class="w-4 h-4"></i> Slider
+    </button>
+    <button id="btn-view-grid" class="flex items-center gap-2 px-4 py-2 rounded-md text-sm font-medium transition-all text-slate-400 hover:text-slate-200 hover:bg-slate-800">
+        <i data-lucide="columns" class="w-4 h-4"></i> Side by Side
+    </button>
+</div>
+
+<!-- VIEW CONTROLS -->
+<div class="w-full max-w-5xl mb-2 px-2 text-sm font-medium text-slate-400">
+    <!-- Controls: Slider -->
+    <div id="controls-slider" class="flex justify-between w-full">
+        <div class="flex items-center gap-2">
+            <span class="text-teal-400">Left:</span>
+            <select id="select-left" class="bg-slate-800 border border-slate-700 rounded px-2 py-1 text-slate-200 cursor-pointer">
+                <option value="1" selected>Image A</option><option value="2">Image B</option><option value="3">Image C</option>
+            </select>
+        </div>
+        <div class="flex items-center gap-2">
+            <span class="text-blue-400">Right:</span>
+            <select id="select-right" class="bg-slate-800 border border-slate-700 rounded px-2 py-1 text-slate-200 cursor-pointer">
+                <option value="1">Image A</option><option value="2" selected>Image B</option><option value="3">Image C</option>
+            </select>
+        </div>
+    </div>
+    <!-- Controls: Grid -->
+    <div id="controls-grid" class="hidden flex justify-center items-center gap-6 w-full bg-slate-800/50 p-2 rounded-lg border border-slate-700/50">
+        <span class="text-slate-300 font-semibold">Visible:</span>
+        <label class="flex items-center gap-2 cursor-pointer hover:text-teal-400"><input type="checkbox" id="chk-grid-1" checked class="accent-teal-500 w-4 h-4 rounded"> A</label>
+        <label class="flex items-center gap-2 cursor-pointer hover:text-blue-400"><input type="checkbox" id="chk-grid-2" checked class="accent-blue-500 w-4 h-4 rounded"> B</label>
+        <label class="flex items-center gap-2 cursor-pointer hover:text-purple-400"><input type="checkbox" id="chk-grid-3" class="accent-purple-500 w-4 h-4 rounded"> C</label>
+    </div>
+</div>
+
+<!-- MAIN STAGE -->
+<div id="main-container" class="relative w-full max-w-5xl bg-slate-800 rounded-xl p-2 border border-slate-700 group mb-8 transition-all duration-300 aspect-video">
+
+    <!-- MODULE: SLIDER VIEW -->
+    <div id="view-slider" class="relative w-full h-full rounded-lg overflow-hidden select-none shadow-2xl">
+        <div id="interaction-area" class="relative w-full h-full cursor-col-resize">
+            <img id="img-right-slider" src="" class="absolute inset-0 w-full h-full object-contain bg-slate-900 draggable-false">
+            <div class="absolute top-4 right-4 bg-black/60 backdrop-blur-sm text-white text-xs font-bold px-3 py-1 rounded-full pointer-events-none">RIGHT</div>
+            <div id="layer-left-clipped" class="absolute inset-0 w-full h-full overflow-hidden clip-layer">
+                <img id="img-left-slider" src="" class="absolute inset-0 w-full h-full object-contain bg-slate-900 draggable-false">
+                <div class="absolute top-4 left-4 bg-teal-500/80 backdrop-blur-sm text-white text-xs font-bold px-3 py-1 rounded-full pointer-events-none">LEFT</div>
+            </div>
+            <div id="handle-x" class="absolute top-0 bottom-0 w-1 bg-white shadow-[0_0_10px_rgba(0,0,0,0.5)] z-20 pointer-events-none">
+                <div class="absolute top-1/2 left-1/2 -translate-x-1/2 -translate-y-1/2 w-8 h-8 bg-white rounded-full shadow-lg flex items-center justify-center transform scale-100 group-hover:scale-110 transition-transform"><i data-lucide="move-horizontal" class="w-5 h-5 text-slate-800"></i></div>
+            </div>
+        </div>
+    </div>
+
+    <!-- MODULE: GRID VIEW -->
+    <div id="view-grid" class="hidden grid gap-2 h-full">
+        <div id="grid-slot-1" class="grid-image-container bg-slate-900 rounded-lg border border-slate-700">
+            <img id="img-grid-1" src="" class="sync-transform pointer-events-none">
+            <div class="absolute top-2 left-2 bg-teal-500/80 text-white text-[10px] font-bold px-2 py-0.5 rounded-full z-10">A</div>
+        </div>
+        <div id="grid-slot-2" class="grid-image-container bg-slate-900 rounded-lg border border-slate-700">
+            <img id="img-grid-2" src="" class="sync-transform pointer-events-none">
+            <div class="absolute top-2 left-2 bg-blue-500/80 text-white text-[10px] font-bold px-2 py-0.5 rounded-full z-10">B</div>
+        </div>
+        <div id="grid-slot-3" class="hidden grid-image-container bg-slate-900 rounded-lg border border-slate-700">
+            <img id="img-grid-3" src="" class="sync-transform pointer-events-none">
+            <div class="absolute top-2 left-2 bg-purple-500/80 text-white text-[10px] font-bold px-2 py-0.5 rounded-full z-10">C</div>
+        </div>
+    </div>
+</div>
+
+<!-- NOTIFICATIONS -->
+<div id="status-box" class="hidden mb-6 px-4 py-3 rounded-lg flex items-center gap-2 max-w-4xl w-full text-sm">
+    <i id="status-icon" class="w-5 h-5 flex-shrink-0"></i> <p id="status-text"></p>
+</div>
+
+<!-- DASHBOARD -->
+<div class="grid grid-cols-1 lg:grid-cols-2 gap-8 w-full max-w-5xl">
+    <!-- LEFT: DATABASE MANAGER -->
+    <div class="space-y-6">
+        <div class="bg-slate-800 p-4 rounded-lg border border-slate-700 space-y-4 h-[420px] flex flex-col">
+            <div class="flex justify-between items-center pb-2 border-b border-slate-700">
+                <h2 class="text-lg font-semibold text-slate-200 flex items-center gap-2"><i data-lucide="database" class="w-5 h-5 text-yellow-500"></i> Image Sets</h2>
+                <button id="btn-admin-toggle" class="text-slate-500 hover:text-slate-300 transition-colors p-1 rounded"><i data-lucide="lock" class="w-4 h-4"></i></button>
+            </div>
+            <div class="admin-only flex flex-col gap-2 bg-slate-900/50 p-2 rounded border border-slate-700/50">
+                <div class="text-xs text-teal-400 font-bold uppercase tracking-wider mb-1">Creator Mode</div>
+                <div class="flex gap-2">
+                    <input type="text" id="new-folder-name" placeholder="Set Name..." class="flex-1 bg-slate-800 border border-slate-600 rounded px-3 py-2 text-sm text-slate-200 focus:outline-none focus:border-teal-500">
+                    <button id="btn-save-folder" class="bg-teal-700 hover:bg-teal-600 text-white px-3 py-2 rounded text-sm font-medium transition-colors flex items-center gap-1 shadow-sm"><i data-lucide="save" class="w-4 h-4"></i></button>
+                </div>
+            </div>
+            <div id="folder-list" class="flex-1 overflow-y-auto space-y-2 pr-2 pt-2">
+                <div class="text-slate-500 text-center text-xs py-4"><i data-lucide="loader-2" class="animate-spin w-4 h-4 inline"></i> Loading...</div>
+            </div>
+        </div>
+        <!-- THUMBNAILS -->
+        <div class="grid grid-cols-3 gap-2 text-[10px] text-slate-500 text-center">
+            <div class="group relative">
+                <div class="bg-slate-800 p-2 rounded border border-slate-700"><img id="thumb-1" class="w-full aspect-square object-cover opacity-80 rounded bg-slate-900"></div>
+                <span>Image A</span>
+                <label class="admin-only absolute inset-0 flex items-center justify-center cursor-pointer"><input type="file" class="hidden" accept="image/*" onchange="app.handleFileSelect(event, 1)"></label>
+            </div>
+            <div class="group relative">
+                <div class="bg-slate-800 p-2 rounded border border-slate-700"><img id="thumb-2" class="w-full aspect-square object-cover opacity-80 rounded bg-slate-900"></div>
+                <span>Image B</span>
+                <label class="admin-only absolute inset-0 flex items-center justify-center cursor-pointer"><input type="file" class="hidden" accept="image/*" onchange="app.handleFileSelect(event, 2)"></label>
+            </div>
+            <div class="group relative">
+                <div class="bg-slate-800 p-2 rounded border border-slate-700"><img id="thumb-3" class="w-full aspect-square object-cover opacity-80 rounded bg-slate-900"></div>
+                <span>Image C</span>
+                <label class="admin-only absolute inset-0 flex items-center justify-center cursor-pointer"><input type="file" class="hidden" accept="image/*" onchange="app.handleFileSelect(event, 3)"></label>
+            </div>
+        </div>
+    </div>
+
+    <!-- RIGHT: AI TOOLS -->
+    <div class="space-y-6">
+        <div class="bg-slate-800/50 p-6 rounded-lg border border-slate-700 space-y-4">
+            <div class="flex justify-between items-center">
+                <h3 class="font-medium text-slate-300">AI Analysis</h3>
+                <button id="btn-analyze" class="flex items-center gap-2 bg-purple-600 hover:bg-purple-500 text-white px-4 py-2 rounded-md text-sm font-medium transition-colors"><i data-lucide="sparkles" class="w-4 h-4"></i> Analyze</button>
+            </div>
+            <div id="analysis-result-container" class="hidden bg-slate-900/80 p-4 rounded-md border border-slate-700/50 text-sm text-slate-300 max-h-40 overflow-y-auto"><div id="analysis-text" class="whitespace-pre-wrap"></div></div>
+        </div>
+        <div class="bg-slate-800/50 p-6 rounded-lg border border-slate-700 space-y-4">
+            <h3 class="font-medium text-slate-300">AI Generation</h3>
+            <input type="text" id="gen-prompt" placeholder="Prompt..." class="w-full bg-slate-900 border border-slate-700 rounded-md px-3 py-2 text-sm text-slate-200">
+            <div class="flex gap-2">
+                <button onclick="app.aiGenerate(1)" class="flex-1 bg-slate-700 hover:bg-slate-600 text-teal-300 text-[10px] uppercase font-bold py-2 rounded border border-slate-600">Slot A</button>
+                <button onclick="app.aiGenerate(2)" class="flex-1 bg-slate-700 hover:bg-slate-600 text-blue-300 text-[10px] uppercase font-bold py-2 rounded border border-slate-600">Slot B</button>
+                <button onclick="app.aiGenerate(3)" class="flex-1 bg-slate-700 hover:bg-slate-600 text-purple-300 text-[10px] uppercase font-bold py-2 rounded border border-slate-600">Slot C</button>
+            </div>
+        </div>
+    </div>
+</div>
+
+<!-- JAVASCRIPT LOGIC -->
+<script>
+    // --- 0. CONFIGURATION & UTILS ---
+    const CONFIG = {
+        // Updated with user's Firebase config
+        firebase: {
+            apiKey: "AIzaSyDbklAKtvNXyeqkhM6aj8FCvtaKxApYQ0o",
+            authDomain: "ceruti-96c86.firebaseapp.com",
+            projectId: "ceruti-96c86",
+            storageBucket: "ceruti-96c86.firebasestorage.app",
+            messagingSenderId: "6828256190",
+            appId: "1:6828256190:web:7d259375c845c5771727ef",
+            measurementId: "G-1C55LVNDTP"
+        },
+        // Removed default appId fallback to use the one from config
+        apiKey: "", // Gemini API Key (Separate from Firebase)
+        collection: 'folders'
+    };
+
+    // --- 1. FILE: database.js (Class Definition) ---
+    class DatabaseManager {
+        constructor() {
+            // Initialize explicitly to avoid conflicts
+            if (!firebase.apps.length) {
+                firebase.initializeApp(CONFIG.firebase);
+            } else {
+                firebase.app(); // Use existing
+            }
+
+            this.auth = firebase.auth();
+            this.db = firebase.firestore();
+            this.collection = CONFIG.collection;
+            this.userId = null;
+        }
+
+        async init(onStatusCallback) {
+            this.onStatus = onStatusCallback || console.log;
+            try {
+                // IMPORTANT: We ignore __initial_auth_token because it comes from a different project
+                // We force Anonymous Sign In to the user's configured project
+                await this.auth.signInAnonymously();
+
+                this.auth.onAuthStateChanged(user => {
+                    if(user) {
+                        this.userId = user.uid;
+                        this.listenForFolders();
+                        // Init Analytics if available
+                        if (firebase.analytics) firebase.analytics();
+                    }
+                });
+            } catch(e) {
+                console.error("Auth Error", e);
+                if(e.code === 'auth/operation-not-allowed') {
+                    this.onStatus("Enable 'Anonymous' in Firebase Auth Console", "error");
+                } else {
+                    this.onStatus("Auth Failed: " + e.message, "error");
+                }
+            }
+        }
+
+        async saveFolder(name, images) {
+            if(!this.userId) throw new Error("Not authenticated");
+            const compressedImages = {};
+            for(const [key, val] of Object.entries(images)) {
+                compressedImages[key] = await this._compressImage(val);
+            }
+
+            // Use the projectId from config directly
+            await this.db.collection('artifacts').doc(CONFIG.firebase.projectId).collection('public').doc('data')
+                .collection(this.collection).add({
+                    name: name,
+                    timestamp: firebase.firestore.FieldValue.serverTimestamp(),
+                    images: compressedImages
+                });
+        }
+
+        listenForFolders(callback) {
+            this.db.collection('artifacts').doc(CONFIG.firebase.projectId).collection('public').doc('data')
+                .collection(this.collection).orderBy('timestamp', 'desc').limit(20)
+                .onSnapshot(snapshot => {
+                    if(this.onUpdate) this.onUpdate(snapshot);
+                }, error => {
+                    console.error("DB Error", error);
+                    // Fallback for permission errors or invalid path
+                    if (error.code === 'permission-denied') {
+                        this.onStatus("DB Permission Denied. Check Rules.", "error");
+                    }
+                });
+        }
+
+        _compressImage(base64Str) {
+            return new Promise(resolve => {
+                const img = new Image();
+                img.src = base64Str;
+                img.onload = () => {
+                    const canvas = document.createElement('canvas');
+                    const scale = 600 / img.width;
+                    if(scale >= 1) { resolve(base64Str); return; }
+                    canvas.width = 600;
+                    canvas.height = img.height * scale;
+                    const ctx = canvas.getContext('2d');
+                    ctx.drawImage(img, 0, 0, canvas.width, canvas.height);
+                    resolve(canvas.toDataURL('image/jpeg', 0.7));
+                };
+                img.onerror = () => resolve(base64Str);
+            });
+        }
+    }
+
+    // --- 2. FILE: slider.js (Class Definition) ---
+    class SliderViewer {
+        constructor(containerId, handleId, leftLayerId) {
+            this.container = document.getElementById(containerId);
+            this.handle = document.getElementById(handleId);
+            this.leftLayer = document.getElementById(leftLayerId);
+            this.position = 50;
+            this.isDragging = false;
+
+            this._bindEvents();
+        }
+
+        _bindEvents() {
+            this.container.addEventListener('mousedown', (e) => this._start(e));
+            this.container.addEventListener('touchstart', (e) => this._start(e), {passive: false});
+            window.addEventListener('mousemove', (e) => this._move(e));
+            window.addEventListener('touchmove', (e) => this._move(e), {passive: false});
+            window.addEventListener('mouseup', () => this.isDragging = false);
+            window.addEventListener('touchend', () => this.isDragging = false);
+        }
+
+        _start(e) {
+            if(e.cancelable) e.preventDefault();
+            this.isDragging = true;
+        }
+
+        _move(e) {
+            if(!this.isDragging) return;
+            if(e.cancelable) e.preventDefault();
+            const rect = this.container.getBoundingClientRect();
+            const clientX = e.touches ? e.touches[0].clientX : e.clientX;
+            const x = Math.max(0, Math.min(clientX - rect.left, rect.width));
+            this.position = (x / rect.width) * 100;
+            this.update();
+        }
+
+        update() {
+            this.leftLayer.style.clipPath = `inset(0 ${100 - this.position}% 0 0)`;
+            this.handle.style.left = `${this.position}%`;
+        }
+    }
+
+    // --- 3. FILE: side-by-side.js (Class Definition) ---
+    class SideBySideViewer {
+        constructor(slotIds) {
+            this.slots = slotIds.map(id => document.getElementById(id));
+            this.images = this.slots.map(el => el.querySelector('img'));
+            this.zoom = 1;
+            this.panX = 0;
+            this.panY = 0;
+            this.isDragging = false;
+            this.lastX = 0;
+            this.lastY = 0;
+
+            this._bindEvents();
+        }
+
+        _bindEvents() {
+            this.slots.forEach(slot => {
+                slot.addEventListener('wheel', (e) => this._zoom(e), {passive: false});
+                slot.addEventListener('mousedown', (e) => this._start(e));
+                slot.addEventListener('touchstart', (e) => this._start(e), {passive: false});
+                slot.addEventListener('dblclick', () => this.reset());
+            });
+            window.addEventListener('mousemove', (e) => this._move(e));
+            window.addEventListener('touchmove', (e) => this._move(e), {passive: false});
+            window.addEventListener('mouseup', () => this.isDragging = false);
+            window.addEventListener('touchend', () => this.isDragging = false);
+        }
+
+        _zoom(e) {
+            e.preventDefault();
+            const rect = e.currentTarget.getBoundingClientRect();
+            const mx = e.clientX - rect.left;
+            const my = e.clientY - rect.top;
+            const factor = Math.exp((e.deltaY < 0 ? 1 : -1) * 0.1);
+            const newZoom = Math.max(1, Math.min(10, this.zoom * factor));
+            const wx = (mx - this.panX) / this.zoom;
+            const wy = (my - this.panY) / this.zoom;
+
+            this.panX = mx - wx * newZoom;
+            this.panY = my - wy * newZoom;
+            this.zoom = newZoom;
+            if(this.zoom === 1) { this.panX=0; this.panY=0; }
+            this.update();
+        }
+
+        _start(e) {
+            if(e.cancelable) e.preventDefault();
+            this.isDragging = true;
+            this.lastX = e.touches ? e.touches[0].clientX : e.clientX;
+            this.lastY = e.touches ? e.touches[0].clientY : e.clientY;
+        }
+
+        _move(e) {
+            if(!this.isDragging) return;
+            if(e.cancelable) e.preventDefault();
+            const cx = e.touches ? e.touches[0].clientX : e.clientX;
+            const cy = e.touches ? e.touches[0].clientY : e.clientY;
+            this.panX += cx - this.lastX;
+            this.panY += cy - this.lastY;
+            this.lastX = cx;
+            this.lastY = cy;
+            this.update();
+        }
+
+        reset() {
+            this.zoom = 1; this.panX = 0; this.panY = 0;
+            this.update();
+        }
+
+        update() {
+            const transform = `translate(${this.panX}px, ${this.panY}px) scale(${this.zoom})`;
+            this.images.forEach(img => img.style.transform = transform);
+        }
+
+        updateLayout(visibleArray) {
+            const count = visibleArray.filter(Boolean).length;
+            this.slots.forEach((slot, i) => slot.classList.toggle('hidden', !visibleArray[i]));
+            const container = document.getElementById('view-grid');
+            container.className = "hidden grid gap-2 h-full"; // reset
+            if (count > 0) container.classList.remove('hidden');
+            if (count === 1) container.classList.add('grid-cols-1');
+            else if (count === 2) container.classList.add('grid-cols-2');
+            else if (count === 3) container.classList.add('grid-cols-3');
+        }
+    }
+
+    // --- 4. FILE: main.js (App Orchestrator) ---
+    class App {
+        constructor() {
+            this.dbManager = new DatabaseManager();
+            this.sliderViewer = new SliderViewer('interaction-area', 'handle-x', 'layer-left-clipped');
+            this.sideViewer = new SideBySideViewer(['grid-slot-1', 'grid-slot-2', 'grid-slot-3']);
+
+            this.images = {
+                1: "https://images.unsplash.com/photo-1558591710-4b4a1ae0f04d?q=80&w=1000&auto=format&fit=crop",
+                2: "https://images.unsplash.com/photo-1518173946687-a4c8892bbd9f?q=80&w=1000&auto=format&fit=crop",
+                3: "https://images.unsplash.com/photo-1441974231531-c6227db76b6e?q=80&w=1000&auto=format&fit=crop"
+            };
+
+            this.viewMode = 'slider';
+            this.adminMode = false;
+            this.init();
+        }
+
+        async init() {
+            // UI Bindings
+            document.getElementById('btn-view-slider').onclick = () => this.switchView('slider');
+            document.getElementById('btn-view-grid').onclick = () => this.switchView('grid');
+            document.getElementById('btn-admin-toggle').onclick = () => this.toggleAdmin();
+            document.getElementById('btn-save-folder').onclick = () => this.saveSet();
+
+            document.getElementById('select-left').onchange = (e) => this.refreshImages();
+            document.getElementById('select-right').onchange = (e) => this.refreshImages();
+
+            const gridChecks = ['chk-grid-1', 'chk-grid-2', 'chk-grid-3'];
+            gridChecks.forEach(id => document.getElementById(id).onchange = () => this.refreshGrid());
+
+            // Database Events
+            this.dbManager.onUpdate = (snap) => this.renderFolderList(snap);
+
+            // Initialize DB with custom status handler
+            await this.dbManager.init((msg, type) => this.showStatus(msg, type));
+
+            this.refreshImages();
+            this.refreshGrid();
+            lucide.createIcons();
+        }
+
+        // --- Business Logic ---
+
+        switchView(mode) {
+            this.viewMode = mode;
+            const isSlider = mode === 'slider';
+            document.getElementById('view-slider').classList.toggle('hidden', !isSlider);
+            document.getElementById('view-grid').classList.toggle('hidden', isSlider);
+            document.getElementById('controls-slider').classList.toggle('hidden', !isSlider);
+            document.getElementById('controls-grid').classList.toggle('hidden', isSlider);
+            if(!isSlider) document.getElementById('controls-grid').classList.add('flex');
+
+            const container = document.getElementById('main-container');
+            container.classList.toggle('aspect-video', isSlider);
+            container.classList.toggle('h-auto', !isSlider);
+            if(!isSlider) container.style.minHeight = "400px";
+
+            this.sideViewer.reset();
+            if(!isSlider) this.refreshGrid();
+        }
+
+        refreshImages() {
+            const leftId = document.getElementById('select-left').value;
+            const rightId = document.getElementById('select-right').value;
+
+            document.getElementById('img-left-slider').src = this.images[leftId];
+            document.getElementById('img-right-slider').src = this.images[rightId];
+
+            document.getElementById('img-grid-1').src = this.images[1];
+            document.getElementById('img-grid-2').src = this.images[2];
+            document.getElementById('img-grid-3').src = this.images[3];
+
+            document.getElementById('thumb-1').src = this.images[1];
+            document.getElementById('thumb-2').src = this.images[2];
+            document.getElementById('thumb-3').src = this.images[3];
+        }
+
+        refreshGrid() {
+            const visible = [
+                document.getElementById('chk-grid-1').checked,
+                document.getElementById('chk-grid-2').checked,
+                document.getElementById('chk-grid-3').checked
+            ];
+            if(this.viewMode === 'grid') this.sideViewer.updateLayout(visible);
+        }
+
+        toggleAdmin() {
+            this.adminMode = !this.adminMode;
+            const body = document.getElementById('body-app');
+            const btn = document.getElementById('btn-admin-toggle');
+            if(this.adminMode) {
+                body.classList.remove('admin-locked');
+                btn.innerHTML = `<i data-lucide="unlock" class="w-4 h-4 text-teal-400"></i>`;
+                this.showStatus("Creator Mode Unlocked", "info");
+            } else {
+                body.classList.add('admin-locked');
+                btn.innerHTML = `<i data-lucide="lock" class="w-4 h-4"></i>`;
+            }
+            lucide.createIcons();
+        }
+
+        renderFolderList(snapshot) {
+            const list = document.getElementById('folder-list');
+            list.innerHTML = "";
+            if(snapshot.empty) { list.innerHTML = `<div class="text-slate-500 text-center text-xs">No sets in ${CONFIG.firebase.projectId}</div>`; return; }
+
+            snapshot.forEach(doc => {
+                const data = doc.data();
+                const el = document.createElement('div');
+                el.className = "flex justify-between items-center bg-slate-700/50 hover:bg-slate-700 p-2 rounded cursor-pointer transition-colors group mb-1";
+                el.innerHTML = `
+                        <div class="flex items-center gap-3 overflow-hidden">
+                             <div class="w-8 h-8 bg-slate-800 rounded overflow-hidden flex-shrink-0 border border-slate-600">
+                                <img src="${data.images[1]}" class="w-full h-full object-cover">
+                             </div>
+                            <div class="flex flex-col">
+                                <span class="text-sm text-slate-200 truncate font-medium group-hover:text-teal-300 transition-colors">${data.name}</span>
+                                <span class="text-[10px] text-slate-500">ID: ...${doc.id.slice(-4)}</span>
+                            </div>
+                        </div>
+                        <i data-lucide="chevron-right" class="w-4 h-4 text-slate-500"></i>`;
+                el.onclick = () => {
+                    this.images = data.images;
+                    this.refreshImages();
+                    this.showStatus(`Loaded: ${data.name}`, "success");
+                };
+                list.appendChild(el);
+            });
+            lucide.createIcons();
+        }
+
+        async saveSet() {
+            const name = document.getElementById('new-folder-name').value;
+            if(!name) return this.showStatus("Enter name", "error");
+            this.showStatus("Saving...", "info");
+            try {
+                await this.dbManager.saveFolder(name, this.images);
+                this.showStatus("Saved!", "success");
+                document.getElementById('new-folder-name').value = "";
+            } catch(e) { this.showStatus("Save Error: " + e.message, "error"); }
+        }
+
+        handleFileSelect(e, slot) {
+            const file = e.target.files[0];
+            if(!file) return;
+            const reader = new FileReader();
+            reader.onload = (evt) => {
+                this.images[slot] = evt.target.result;
+                this.refreshImages();
+                e.target.value = '';
+            };
+            reader.readAsDataURL(file);
+        }
+
+        // (Kept AI simple for brevity, logic remains same as previous versions)
+        async aiGenerate(slot) {
+            if(!CONFIG.apiKey) return this.showStatus("No API Key", "error");
+            const prompt = document.getElementById('gen-prompt').value;
+            if(!prompt) return this.showStatus("Enter prompt", "error");
+            this.showStatus("Generating...", "info");
+            try {
+                const res = await fetch(`https://generativelanguage.googleapis.com/v1beta/models/imagen-4.0-generate-001:predict?key=${CONFIG.apiKey}`, {
+                    method: 'POST', headers: {'Content-Type': 'application/json'},
+                    body: JSON.stringify({ instances: [{ prompt }], parameters: { sampleCount: 1 } })
+                });
+                const d = await res.json();
+                this.images[slot] = `data:image/png;base64,${d.predictions[0].bytesBase64Encoded}`;
+                this.refreshImages();
+                this.showStatus("Generated!", "success");
+            } catch(e) { this.showStatus("Gen Error", "error"); }
+        }
+
+        showStatus(msg, type) {
+            const box = document.getElementById('status-box');
+            const icon = document.getElementById('status-icon');
+            document.getElementById('status-text').textContent = msg;
+            box.className = `mb-6 px-4 py-3 rounded-lg flex items-center gap-2 max-w-4xl w-full text-sm ${type==='error'?'bg-red-900/50 border border-red-500 text-red-200':'bg-teal-900/50 border border-teal-500 text-teal-200'}`;
+            icon.setAttribute('data-lucide', type==='error'?'alert-circle':'check-circle');
+            box.classList.remove('hidden');
+            lucide.createIcons();
+            setTimeout(() => box.classList.add('hidden'), 3000);
+        }
+    }
+
+    // --- START APP ---
+    const app = new App();
+
+</script>
+</body>
+</html>

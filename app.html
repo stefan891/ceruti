@@ -1,0 +1,698 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>CompareView AI - JS</title>
+    <script src="https://cdn.tailwindcss.com"></script>
+    <script src="https://unpkg.com/lucide@latest"></script>
+    <style>
+        /* Custom scrollbar for analysis result */
+        ::-webkit-scrollbar {
+            width: 8px;
+        }
+        ::-webkit-scrollbar-track {
+            background: #0f172a;
+        }
+        ::-webkit-scrollbar-thumb {
+            background: #334155;
+            border-radius: 4px;
+        }
+        ::-webkit-scrollbar-thumb:hover {
+            background: #475569;
+        }
+        .clip-layer {
+            transition: clip-path 0.05s linear;
+        }
+        /* Styles for Grid View Zooming */
+        .grid-image-container {
+            overflow: hidden;
+            cursor: grab;
+            touch-action: none;
+            position: relative;
+        }
+        .grid-image-container:active {
+            cursor: grabbing;
+        }
+        .sync-transform {
+            transform-origin: 0 0;
+            transition: transform 0.1s cubic-bezier(0.1, 0.7, 1.0, 0.1);
+            will-change: transform;
+            width: 100%;
+            height: 100%;
+            object-fit: contain;
+        }
+    </style>
+</head>
+<body class="bg-slate-950 text-slate-100 font-sans select-none overflow-x-hidden min-h-screen flex flex-col items-center py-8 px-4">
+
+<!-- Header -->
+<header class="mb-6 text-center max-w-2xl">
+    <div class="flex items-center justify-center gap-2 mb-2">
+        <i data-lucide="sparkles" class="text-teal-400 w-6 h-6"></i>
+        <h1 class="text-3xl font-bold bg-gradient-to-r from-teal-400 to-blue-500 bg-clip-text text-transparent">
+            CompareView AI
+        </h1>
+    </div>
+    <p class="text-slate-400 text-sm">
+        Load up to 3 images. Use controls below to choose view mode.
+    </p>
+</header>
+
+<!-- View Toggle Buttons -->
+<div class="flex bg-slate-800 p-1 rounded-lg border border-slate-700 mb-6">
+    <button id="btn-view-slider" class="flex items-center gap-2 px-4 py-2 rounded-md text-sm font-medium transition-all bg-slate-700 text-teal-400 shadow-sm">
+        <i data-lucide="layers" class="w-4 h-4"></i>
+        Slider View
+    </button>
+    <button id="btn-view-grid" class="flex items-center gap-2 px-4 py-2 rounded-md text-sm font-medium transition-all text-slate-400 hover:text-slate-200 hover:bg-slate-800">
+        <i data-lucide="columns" class="w-4 h-4"></i>
+        Side by Side
+    </button>
+</div>
+
+<!-- VIEW CONTROLS CONTAINER -->
+<div class="w-full max-w-5xl mb-2 px-2 text-sm font-medium text-slate-400">
+
+    <!-- Controls for SLIDER MODE -->
+    <div id="controls-slider" class="flex justify-between w-full">
+        <div class="flex items-center gap-2">
+            <span class="text-teal-400">Left View:</span>
+            <select id="select-left" class="bg-slate-800 border border-slate-700 rounded px-2 py-1 text-slate-200 focus:outline-none focus:border-teal-500 cursor-pointer">
+                <option value="1" selected>Image A</option>
+                <option value="2">Image B</option>
+                <option value="3">Image C</option>
+            </select>
+        </div>
+        <div class="flex items-center gap-2">
+            <span class="text-blue-400">Right View:</span>
+            <select id="select-right" class="bg-slate-800 border border-slate-700 rounded px-2 py-1 text-slate-200 focus:outline-none focus:border-blue-500 cursor-pointer">
+                <option value="1">Image A</option>
+                <option value="2" selected>Image B</option>
+                <option value="3">Image C</option>
+            </select>
+        </div>
+    </div>
+
+    <!-- Controls for GRID MODE (NEW) -->
+    <div id="controls-grid" class="hidden flex justify-center items-center gap-6 w-full bg-slate-800/50 p-2 rounded-lg border border-slate-700/50">
+        <span class="text-slate-300 font-semibold">Visible Images:</span>
+
+        <label class="flex items-center gap-2 cursor-pointer hover:text-teal-400 transition-colors">
+            <input type="checkbox" id="chk-grid-1" checked class="accent-teal-500 w-4 h-4 rounded">
+            Image A
+        </label>
+
+        <label class="flex items-center gap-2 cursor-pointer hover:text-blue-400 transition-colors">
+            <input type="checkbox" id="chk-grid-2" checked class="accent-blue-500 w-4 h-4 rounded">
+            Image B
+        </label>
+
+        <label class="flex items-center gap-2 cursor-pointer hover:text-purple-400 transition-colors">
+            <input type="checkbox" id="chk-grid-3" class="accent-purple-500 w-4 h-4 rounded">
+            Image C
+        </label>
+    </div>
+
+</div>
+
+<!-- Main Comparison Stage -->
+<div id="main-container" class="relative w-full max-w-5xl bg-slate-800 rounded-xl p-2 border border-slate-700 group mb-8 transition-all duration-300 aspect-video">
+
+    <!-- SLIDER VIEW -->
+    <div id="view-slider" class="relative w-full h-full rounded-lg overflow-hidden select-none shadow-2xl">
+
+        <!-- Interaction Area -->
+        <div id="interaction-area" class="relative w-full h-full cursor-col-resize">
+
+            <!-- Right Image (Background / After) -->
+            <img id="img-right-slider" src="" alt="Right View" class="absolute inset-0 w-full h-full object-contain bg-slate-900 draggable-false">
+            <div class="absolute top-4 right-4 bg-black/60 backdrop-blur-sm text-white text-xs font-bold px-3 py-1 rounded-full pointer-events-none">
+                RIGHT VIEW
+            </div>
+
+            <!-- Left Image (Foreground / Before, Clipped) -->
+            <div id="layer-left-clipped" class="absolute inset-0 w-full h-full overflow-hidden clip-layer">
+                <img id="img-left-slider" src="" alt="Left View" class="absolute inset-0 w-full h-full object-contain bg-slate-900 draggable-false">
+                <div class="absolute top-4 left-4 bg-teal-500/80 backdrop-blur-sm text-white text-xs font-bold px-3 py-1 rounded-full pointer-events-none">
+                    LEFT VIEW
+                </div>
+            </div>
+
+            <!-- Horizontal Handle -->
+            <div id="handle-x" class="absolute top-0 bottom-0 w-1 bg-white shadow-[0_0_10px_rgba(0,0,0,0.5)] z-20 pointer-events-none">
+                <div class="absolute top-1/2 left-1/2 -translate-x-1/2 -translate-y-1/2 w-8 h-8 bg-white rounded-full shadow-lg flex items-center justify-center transform scale-100 group-hover:scale-110 transition-transform">
+                    <i data-lucide="move-horizontal" class="w-5 h-5 text-slate-800"></i>
+                </div>
+            </div>
+
+        </div>
+    </div>
+
+    <!-- GRID VIEW (Dynamic Columns) -->
+    <div id="view-grid" class="hidden grid gap-2 h-full">
+
+        <!-- Grid Slot A -->
+        <div id="grid-slot-1" class="grid-image-container bg-slate-900 rounded-lg border border-slate-700">
+            <img id="img-grid-1" src="" class="sync-transform pointer-events-none">
+            <div class="absolute top-2 left-2 bg-teal-500/80 text-white text-[10px] font-bold px-2 py-0.5 rounded-full z-10">IMAGE A</div>
+        </div>
+
+        <!-- Grid Slot B -->
+        <div id="grid-slot-2" class="grid-image-container bg-slate-900 rounded-lg border border-slate-700">
+            <img id="img-grid-2" src="" class="sync-transform pointer-events-none">
+            <div class="absolute top-2 left-2 bg-blue-500/80 text-white text-[10px] font-bold px-2 py-0.5 rounded-full z-10">IMAGE B</div>
+        </div>
+
+        <!-- Grid Slot C -->
+        <div id="grid-slot-3" class="hidden grid-image-container bg-slate-900 rounded-lg border border-slate-700">
+            <img id="img-grid-3" src="" class="sync-transform pointer-events-none">
+            <div class="absolute top-2 left-2 bg-purple-500/80 text-white text-[10px] font-bold px-2 py-0.5 rounded-full z-10">IMAGE C</div>
+        </div>
+
+    </div>
+
+</div>
+
+<!-- Error Message -->
+<div id="error-box" class="hidden mb-6 bg-red-900/50 border border-red-500 text-red-200 px-4 py-3 rounded-lg flex items-center gap-2 max-w-4xl w-full">
+    <i data-lucide="alert-circle" class="w-5 h-5 flex-shrink-0"></i>
+    <p id="error-text" class="text-sm"></p>
+</div>
+
+<!-- Tools Grid -->
+<div class="grid grid-cols-1 lg:grid-cols-2 gap-8 w-full max-w-5xl">
+
+    <!-- Left Column: Manual Uploads (3 Slots) -->
+    <div class="space-y-6">
+        <h2 class="text-xl font-semibold text-slate-200 flex items-center gap-2">
+            <i data-lucide="upload" class="w-5 h-5"></i> Image Library
+        </h2>
+
+        <div class="grid grid-cols-1 gap-4">
+            <!-- Image A -->
+            <div class="bg-slate-800 p-3 rounded-lg border border-slate-700 flex items-center gap-4">
+                <div class="w-12 h-12 bg-slate-700 rounded overflow-hidden flex-shrink-0 relative">
+                    <img id="thumb-1" class="w-full h-full object-cover opacity-70">
+                    <span class="absolute bottom-0 right-0 bg-slate-900 text-white text-[8px] px-1 font-bold">A</span>
+                </div>
+                <div class="flex-1 flex justify-between items-center">
+                    <span class="text-sm font-medium text-slate-300">Image A</span>
+                    <label class="px-3 py-1.5 bg-slate-700 hover:bg-slate-600 text-teal-400 rounded cursor-pointer transition-colors text-xs font-bold uppercase tracking-wider">
+                        Upload
+                        <input type="file" class="hidden" accept="image/*" onchange="handleFileSelect(event, 1)">
+                    </label>
+                </div>
+            </div>
+            <!-- Image B -->
+            <div class="bg-slate-800 p-3 rounded-lg border border-slate-700 flex items-center gap-4">
+                <div class="w-12 h-12 bg-slate-700 rounded overflow-hidden flex-shrink-0 relative">
+                    <img id="thumb-2" class="w-full h-full object-cover opacity-70">
+                    <span class="absolute bottom-0 right-0 bg-slate-900 text-white text-[8px] px-1 font-bold">B</span>
+                </div>
+                <div class="flex-1 flex justify-between items-center">
+                    <span class="text-sm font-medium text-slate-300">Image B</span>
+                    <label class="px-3 py-1.5 bg-slate-700 hover:bg-slate-600 text-blue-400 rounded cursor-pointer transition-colors text-xs font-bold uppercase tracking-wider">
+                        Upload
+                        <input type="file" class="hidden" accept="image/*" onchange="handleFileSelect(event, 2)">
+                    </label>
+                </div>
+            </div>
+            <!-- Image C -->
+            <div class="bg-slate-800 p-3 rounded-lg border border-slate-700 flex items-center gap-4">
+                <div class="w-12 h-12 bg-slate-700 rounded overflow-hidden flex-shrink-0 relative">
+                    <img id="thumb-3" class="w-full h-full object-cover opacity-70">
+                    <span class="absolute bottom-0 right-0 bg-slate-900 text-white text-[8px] px-1 font-bold">C</span>
+                </div>
+                <div class="flex-1 flex justify-between items-center">
+                    <span class="text-sm font-medium text-slate-300">Image C</span>
+                    <label class="px-3 py-1.5 bg-slate-700 hover:bg-slate-600 text-purple-400 rounded cursor-pointer transition-colors text-xs font-bold uppercase tracking-wider">
+                        Upload
+                        <input type="file" class="hidden" accept="image/*" onchange="handleFileSelect(event, 3)">
+                    </label>
+                </div>
+            </div>
+        </div>
+    </div>
+</div>
+
+<script>
+    // --- CONFIG & STATE ---
+    const apiKey = ""; // Injected at runtime
+
+    const state = {
+        images: {
+            1: "https://images.unsplash.com/photo-1558591710-4b4a1ae0f04d?q=80&w=1000&auto=format&fit=crop",
+            2: "https://images.unsplash.com/photo-1518173946687-a4c8892bbd9f?q=80&w=1000&auto=format&fit=crop",
+            3: "https://images.unsplash.com/photo-1441974231531-c6227db76b6e?q=80&w=1000&auto=format&fit=crop"
+        },
+        viewLeft: 1,
+        viewRight: 2,
+
+        // Grid Visibility: [ImageA, ImageB, ImageC]
+        gridVisible: [true, true, false],
+
+        // Slider State
+        sliderX: 50,
+        viewMode: 'slider',
+        isDraggingX: false,
+        // Grid Zoom/Pan State
+        gridZoom: 1,
+        gridPanX: 0,
+        gridPanY: 0,
+        isGridDragging: false,
+        lastGridMouseX: 0,
+        lastGridMouseY: 0
+    };
+
+    // --- DOM ELEMENTS ---
+    const els = {
+        viewSlider: document.getElementById('view-slider'),
+        viewGrid: document.getElementById('view-grid'),
+        mainContainer: document.getElementById('main-container'),
+        layerLeftClipped: document.getElementById('layer-left-clipped'),
+        handleX: document.getElementById('handle-x'),
+        errorBox: document.getElementById('error-box'),
+        errorText: document.getElementById('error-text'),
+        analysisContainer: document.getElementById('analysis-result-container'),
+        analysisText: document.getElementById('analysis-text'),
+        interactionArea: document.getElementById('interaction-area'),
+        // Controls Groups
+        controlsSlider: document.getElementById('controls-slider'),
+        controlsGrid: document.getElementById('controls-grid'),
+        // Selectors (Slider)
+        selectLeft: document.getElementById('select-left'),
+        selectRight: document.getElementById('select-right'),
+        // Checkboxes (Grid)
+        chkGrid1: document.getElementById('chk-grid-1'),
+        chkGrid2: document.getElementById('chk-grid-2'),
+        chkGrid3: document.getElementById('chk-grid-3'),
+        // Grid Slots
+        gridSlot1: document.getElementById('grid-slot-1'),
+        gridSlot2: document.getElementById('grid-slot-2'),
+        gridSlot3: document.getElementById('grid-slot-3'),
+        imgGrid1: document.getElementById('img-grid-1'),
+        imgGrid2: document.getElementById('img-grid-2'),
+        imgGrid3: document.getElementById('img-grid-3'),
+        // Buttons
+        btnViewSlider: document.getElementById('btn-view-slider'),
+        btnViewGrid: document.getElementById('btn-view-grid'),
+        btnAnalyze: document.getElementById('btn-analyze'),
+        // Prompt
+        genPrompt: document.getElementById('gen-prompt')
+    };
+
+    // --- INITIALIZATION ---
+    function init() {
+        updateImages();
+        updateSliderVisuals();
+        updateGridLayout();
+        lucide.createIcons();
+
+        // Global Listeners
+        window.addEventListener('mouseup', stopDrag);
+        window.addEventListener('touchend', stopDrag);
+        window.addEventListener('mousemove', handleGlobalMove);
+        window.addEventListener('touchmove', handleGlobalMove, { passive: false });
+
+        // Slider listeners
+        els.interactionArea.addEventListener('mousedown', startDrag);
+        els.interactionArea.addEventListener('touchstart', startDrag, { passive: false });
+
+        // Grid Zoom/Pan Listeners
+        [els.gridSlot1, els.gridSlot2, els.gridSlot3].forEach(container => {
+            container.addEventListener('wheel', handleGridWheel, { passive: false });
+            container.addEventListener('mousedown', startGridDrag);
+            container.addEventListener('touchstart', startGridDrag, { passive: false });
+            container.addEventListener('dblclick', resetGridZoom);
+        });
+
+        // Keyboard
+        window.addEventListener('keydown', handleKey);
+
+        // View Toggles
+        els.btnViewSlider.addEventListener('click', () => setView('slider'));
+        els.btnViewGrid.addEventListener('click', () => setView('grid'));
+
+        // Slider Selectors
+        els.selectLeft.addEventListener('change', (e) => {
+            state.viewLeft = parseInt(e.target.value);
+            updateImages();
+        });
+        els.selectRight.addEventListener('change', (e) => {
+            state.viewRight = parseInt(e.target.value);
+            updateImages();
+        });
+
+        // Grid Checkboxes
+        const handleCheck = () => {
+            state.gridVisible = [
+                els.chkGrid1.checked,
+                els.chkGrid2.checked,
+                els.chkGrid3.checked
+            ];
+            updateGridLayout();
+        };
+        els.chkGrid1.addEventListener('change', handleCheck);
+        els.chkGrid2.addEventListener('change', handleCheck);
+        els.chkGrid3.addEventListener('change', handleCheck);
+    }
+
+    // --- VIEW LOGIC ---
+    function setView(mode) {
+        state.viewMode = mode;
+        if (mode === 'slider') {
+            els.viewSlider.classList.remove('hidden');
+            els.viewGrid.classList.add('hidden');
+            els.mainContainer.classList.add('aspect-video');
+            els.mainContainer.classList.remove('h-auto');
+
+            // Show Slider Controls, Hide Grid Controls
+            els.controlsSlider.classList.remove('hidden');
+            els.controlsGrid.classList.add('hidden');
+
+            els.btnViewSlider.className = "flex items-center gap-2 px-4 py-2 rounded-md text-sm font-medium transition-all bg-slate-700 text-teal-400 shadow-sm";
+            els.btnViewGrid.className = "flex items-center gap-2 px-4 py-2 rounded-md text-sm font-medium transition-all text-slate-400 hover:text-slate-200 hover:bg-slate-800";
+        } else {
+            els.viewSlider.classList.add('hidden');
+            els.viewGrid.classList.remove('hidden');
+            els.mainContainer.classList.remove('aspect-video');
+            els.mainContainer.classList.add('h-auto');
+            // Ensure default height if empty (though not expected)
+            els.mainContainer.style.minHeight = "400px";
+
+            // Show Grid Controls, Hide Slider Controls
+            els.controlsSlider.classList.add('hidden');
+            els.controlsGrid.classList.remove('hidden');
+            els.controlsGrid.classList.add('flex'); // Ensure flex display
+
+            els.btnViewSlider.className = "flex items-center gap-2 px-4 py-2 rounded-md text-sm font-medium transition-all text-slate-400 hover:text-slate-200 hover:bg-slate-800";
+            els.btnViewGrid.className = "flex items-center gap-2 px-4 py-2 rounded-md text-sm font-medium transition-all bg-slate-700 text-teal-400 shadow-sm";
+
+            resetGridZoom();
+            updateGridLayout();
+        }
+    }
+
+    function updateGridLayout() {
+        // Determine active slots
+        const [v1, v2, v3] = state.gridVisible;
+
+        // Toggle visibility of slots
+        v1 ? els.gridSlot1.classList.remove('hidden') : els.gridSlot1.classList.add('hidden');
+        v2 ? els.gridSlot2.classList.remove('hidden') : els.gridSlot2.classList.add('hidden');
+        v3 ? els.gridSlot3.classList.remove('hidden') : els.gridSlot3.classList.add('hidden');
+
+        // Count visible items
+        const count = state.gridVisible.filter(Boolean).length;
+
+        // Reset classes
+        els.viewGrid.className = "hidden grid gap-2 h-full"; // base classes
+        if (state.viewMode === 'grid') els.viewGrid.classList.remove('hidden');
+
+        // Apply columns
+        if (count === 1) {
+            els.viewGrid.classList.add('grid-cols-1');
+        } else if (count === 2) {
+            els.viewGrid.classList.add('grid-cols-2');
+        } else if (count === 3) {
+            els.viewGrid.classList.add('grid-cols-3');
+        }
+
+        // Adjust height based on layout if needed, but flex-col parent handles it nicely.
+    }
+
+    function updateImages() {
+        const srcLeft = state.images[state.viewLeft];
+        const srcRight = state.images[state.viewRight];
+
+        // Slider Images
+        document.getElementById('img-left-slider').src = srcLeft;
+        document.getElementById('img-right-slider').src = srcRight;
+
+        // Grid Images (Fixed slots)
+        els.imgGrid1.src = state.images[1];
+        els.imgGrid2.src = state.images[2];
+        els.imgGrid3.src = state.images[3];
+
+        // Thumbnails
+        document.getElementById('thumb-1').src = state.images[1];
+        document.getElementById('thumb-2').src = state.images[2];
+        document.getElementById('thumb-3').src = state.images[3];
+    }
+
+    function handleFileSelect(event, imageId) {
+        const file = event.target.files[0];
+        if (file) {
+            const reader = new FileReader();
+            reader.onload = (e) => {
+                state.images[imageId] = e.target.result;
+                updateImages();
+            };
+            reader.readAsDataURL(file);
+        }
+    }
+
+    // --- SLIDER LOGIC ---
+    function updateSliderVisuals() {
+        els.layerLeftClipped.style.clipPath = `inset(0 ${100 - state.sliderX}% 0 0)`;
+        els.handleX.style.left = `${state.sliderX}%`;
+    }
+
+    function startDrag(e) {
+        if (state.viewMode !== 'slider') return;
+        if(e.cancelable) e.preventDefault();
+        state.isDraggingX = true;
+    }
+
+    // --- GRID ZOOM & PAN LOGIC ---
+    function updateGridVisuals() {
+        const transform = `translate(${state.gridPanX}px, ${state.gridPanY}px) scale(${state.gridZoom})`;
+        els.imgGrid1.style.transform = transform;
+        els.imgGrid2.style.transform = transform;
+        els.imgGrid3.style.transform = transform;
+    }
+
+    function handleGridWheel(e) {
+        e.preventDefault();
+        const rect = e.currentTarget.getBoundingClientRect();
+
+        const mouseX = e.clientX - rect.left;
+        const mouseY = e.clientY - rect.top;
+
+        const zoomIntensity = 0.1;
+        const direction = e.deltaY < 0 ? 1 : -1;
+        const factor = Math.exp(direction * zoomIntensity);
+
+        const newZoom = Math.max(1, Math.min(10, state.gridZoom * factor));
+
+        const worldX = (mouseX - state.gridPanX) / state.gridZoom;
+        const worldY = (mouseY - state.gridPanY) / state.gridZoom;
+
+        state.gridPanX = mouseX - worldX * newZoom;
+        state.gridPanY = mouseY - worldY * newZoom;
+        state.gridZoom = newZoom;
+
+        if (state.gridZoom === 1) {
+            state.gridPanX = 0;
+            state.gridPanY = 0;
+        }
+
+        updateGridVisuals();
+    }
+
+    function startGridDrag(e) {
+        if (state.viewMode !== 'grid') return;
+        if (e.cancelable) e.preventDefault();
+        state.isGridDragging = true;
+        state.lastGridMouseX = e.touches ? e.touches[0].clientX : e.clientX;
+        state.lastGridMouseY = e.touches ? e.touches[0].clientY : e.clientY;
+    }
+
+    function resetGridZoom() {
+        state.gridZoom = 1;
+        state.gridPanX = 0;
+        state.gridPanY = 0;
+        updateGridVisuals();
+    }
+
+    // --- GLOBAL MOVE HANDLER ---
+    function stopDrag() {
+        state.isDraggingX = false;
+        state.isGridDragging = false;
+    }
+
+    function handleGlobalMove(e) {
+        // Slider Logic
+        if (state.isDraggingX && state.viewMode === 'slider') {
+            if(e.cancelable) e.preventDefault();
+            const rect = els.viewSlider.getBoundingClientRect();
+            const clientX = e.touches ? e.touches[0].clientX : e.clientX;
+            const x = Math.max(0, Math.min(clientX - rect.left, rect.width));
+            state.sliderX = (x / rect.width) * 100;
+            updateSliderVisuals();
+        }
+
+        // Grid Pan Logic
+        if (state.isGridDragging && state.viewMode === 'grid') {
+            if(e.cancelable) e.preventDefault();
+
+            const clientX = e.touches ? e.touches[0].clientX : e.clientX;
+            const clientY = e.touches ? e.touches[0].clientY : e.clientY;
+
+            const deltaX = clientX - state.lastGridMouseX;
+            const deltaY = clientY - state.lastGridMouseY;
+
+            state.gridPanX += deltaX;
+            state.gridPanY += deltaY;
+
+            state.lastGridMouseX = clientX;
+            state.lastGridMouseY = clientY;
+
+            updateGridVisuals();
+        }
+    }
+
+    function handleKey(e) {
+        if (state.viewMode === 'slider') {
+            let changed = false;
+            if (e.key === 'ArrowLeft') { state.sliderX = Math.max(0, state.sliderX - 5); changed = true; }
+            if (e.key === 'ArrowRight') { state.sliderX = Math.min(100, state.sliderX + 5); changed = true; }
+            if (changed) updateSliderVisuals();
+        }
+    }
+
+    async function imageUrlToBase64(url) {
+        try {
+            const response = await fetch(url);
+            const blob = await response.blob();
+            return new Promise((resolve, reject) => {
+                const reader = new FileReader();
+                reader.onloadend = () => {
+                    const base64data = reader.result.split(',')[1];
+                    const mimeType = reader.result.split(',')[0].split(':')[1].split(';')[0];
+                    resolve({ data: base64data, mimeType });
+                };
+                reader.onerror = reject;
+                reader.readAsDataURL(blob);
+            });
+        } catch (e) {
+            console.error(e);
+            throw new Error("Could not process image (CORS or Invalid URL). Try uploading a file manually.");
+        }
+    }
+
+    async function handleAnalyze() {
+        if(!apiKey) return showError("API Key missing.");
+
+        const btn = els.btnAnalyze;
+        const originalText = btn.innerHTML;
+        btn.disabled = true;
+        btn.innerHTML = `<i data-lucide="loader-2" class="w-4 h-4 animate-spin"></i> Analyzing...`;
+        lucide.createIcons();
+        clearError();
+        els.analysisContainer.classList.add('hidden');
+
+        try {
+            // COLLECT IMAGES based on VIEW MODE
+            let imagesToAnalyze = [];
+            let promptText = "";
+
+            if (state.viewMode === 'slider') {
+                // Slider: Analyze Left vs Right
+                imagesToAnalyze.push({ src: state.images[state.viewLeft], label: "Left View" });
+                imagesToAnalyze.push({ src: state.images[state.viewRight], label: "Right View" });
+                promptText = "Analyze the differences between the Left View and Right View images. List visual changes, improvements, or differences in markdown bullet points.";
+            } else {
+                // Grid: Analyze ONLY Visible images
+                if(state.gridVisible[0]) imagesToAnalyze.push({ src: state.images[1], label: "Image A" });
+                if(state.gridVisible[1]) imagesToAnalyze.push({ src: state.images[2], label: "Image B" });
+                if(state.gridVisible[2]) imagesToAnalyze.push({ src: state.images[3], label: "Image C" });
+
+                if(imagesToAnalyze.length < 1) throw new Error("Please select at least one image to analyze.");
+                promptText = `Analyze the following ${imagesToAnalyze.length} images: ${imagesToAnalyze.map(i=>i.label).join(', ')}. Compare them and list key visual features or differences.`;
+            }
+
+            // Prepare Payload
+            const contentParts = [{ text: promptText }];
+
+            for(let item of imagesToAnalyze) {
+                const base64Data = await imageUrlToBase64(item.src);
+                contentParts.push({ inlineData: { mimeType: base64Data.mimeType, data: base64Data.data } });
+            }
+
+            const response = await fetch(
+                `https://generativelanguage.googleapis.com/v1beta/models/gemini-2.5-flash-preview-09-2025:generateContent?key=${apiKey}`,
+                {
+                    method: 'POST',
+                    headers: { 'Content-Type': 'application/json' },
+                    body: JSON.stringify({
+                        contents: [{ parts: contentParts }]
+                    })
+                }
+            );
+
+            const data = await response.json();
+            if (data.error) throw new Error(data.error.message);
+
+            const text = data.candidates?.[0]?.content?.parts?.[0]?.text || "No analysis generated.";
+
+            els.analysisText.textContent = text;
+            els.analysisContainer.classList.remove('hidden');
+
+        } catch (err) {
+            showError(err.message);
+        } finally {
+            btn.disabled = false;
+            btn.innerHTML = originalText;
+            lucide.createIcons();
+        }
+    }
+
+    async function handleGenerate(slotId) {
+        if(!apiKey) return showError("API Key missing.");
+
+        const prompt = els.genPrompt.value.trim();
+        if (!prompt) return showError("Please enter a prompt.");
+
+        const buttons = document.querySelectorAll('.btn-gen');
+        buttons.forEach(b => b.disabled = true);
+        clearError();
+
+        try {
+            const response = await fetch(
+                `https://generativelanguage.googleapis.com/v1beta/models/imagen-4.0-generate-001:predict?key=${apiKey}`,
+                {
+                    method: 'POST',
+                    headers: { 'Content-Type': 'application/json' },
+                    body: JSON.stringify({
+                        instances: [{ prompt: prompt }],
+                        parameters: { sampleCount: 1 }
+                    })
+                }
+            );
+
+            const data = await response.json();
+            if (data.error) throw new Error(data.error.message);
+
+            const predictions = data.predictions;
+            if (predictions && predictions.length > 0) {
+                const base64Image = `data:image/png;base64,${predictions[0].bytesBase64Encoded}`;
+                state.images[slotId] = base64Image;
+                updateImages();
+            } else {
+                throw new Error("No image generated.");
+            }
+        } catch (err) {
+            showError(err.message);
+        } finally {
+            buttons.forEach(b => b.disabled = false);
+        }
+    }
+
+    // Start App
+    init();
+
+</script>
+</body>
+</html>
