@@ -5,8 +5,9 @@
     <meta name="viewport" content="width=device-width, initial-scale=1.0">
     <title>Cinabro project</title>
     <script src="https://cdn.tailwindcss.com"></script>
+    <script src="https://unpkg.com/lucide@latest"></script>
     <style>
-        /* Custom scrollbar for analysis result */
+        /* Custom scrollbar */
         ::-webkit-scrollbar {
             width: 8px;
         }
@@ -48,8 +49,9 @@
 <!-- Header -->
 <header class="mb-6 text-center max-w-2xl">
     <div class="flex items-center justify-center gap-2 mb-2">
+        <i data-lucide="layers" class="text-teal-400 w-6 h-6"></i>
         <h1 class="text-3xl font-bold bg-gradient-to-r from-teal-400 to-blue-500 bg-clip-text text-transparent">
-            Cinabro project
+            CompareView
         </h1>
     </div>
     <p class="text-slate-400 text-sm">
@@ -92,7 +94,7 @@
         </div>
     </div>
 
-    <!-- Controls for GRID MODE (NEW) -->
+    <!-- Controls for GRID MODE -->
     <div id="controls-grid" class="hidden flex justify-center items-center gap-6 w-full bg-slate-800/50 p-2 rounded-lg border border-slate-700/50">
         <span class="text-slate-300 font-semibold">Visible Images:</span>
 
@@ -147,7 +149,7 @@
         </div>
     </div>
 
-    <!-- GRID VIEW (Dynamic Columns) -->
+    <!-- GRID VIEW -->
     <div id="view-grid" class="hidden grid gap-2 h-full">
 
         <!-- Grid Slot A -->
@@ -178,12 +180,12 @@
     <p id="error-text" class="text-sm"></p>
 </div>
 
-<!-- Tools Grid -->
-<div class="grid grid-cols-1 lg:grid-cols-2 gap-8 w-full max-w-5xl">
+<!-- Tools Grid (Centered Single Column) -->
+<div class="w-full max-w-3xl">
 
-    <!-- Left Column: Manual Uploads (3 Slots) -->
+    <!-- Image Library -->
     <div class="space-y-6">
-        <h2 class="text-xl font-semibold text-slate-200 flex items-center gap-2">
+        <h2 class="text-xl font-semibold text-slate-200 flex items-center justify-center gap-2">
             <i data-lucide="upload" class="w-5 h-5"></i> Image Library
         </h2>
 
@@ -232,11 +234,11 @@
             </div>
         </div>
     </div>
+
 </div>
 
 <script>
     // --- CONFIG & STATE ---
-    const apiKey = ""; // Injected at runtime
 
     const state = {
         images: {
@@ -272,8 +274,6 @@
         handleX: document.getElementById('handle-x'),
         errorBox: document.getElementById('error-box'),
         errorText: document.getElementById('error-text'),
-        analysisContainer: document.getElementById('analysis-result-container'),
-        analysisText: document.getElementById('analysis-text'),
         interactionArea: document.getElementById('interaction-area'),
         // Controls Groups
         controlsSlider: document.getElementById('controls-slider'),
@@ -294,10 +294,7 @@
         imgGrid3: document.getElementById('img-grid-3'),
         // Buttons
         btnViewSlider: document.getElementById('btn-view-slider'),
-        btnViewGrid: document.getElementById('btn-view-grid'),
-        btnAnalyze: document.getElementById('btn-analyze'),
-        // Prompt
-        genPrompt: document.getElementById('gen-prompt')
+        btnViewGrid: document.getElementById('btn-view-grid')
     };
 
     // --- INITIALIZATION ---
@@ -416,8 +413,6 @@
         } else if (count === 3) {
             els.viewGrid.classList.add('grid-cols-3');
         }
-
-        // Adjust height based on layout if needed, but flex-col parent handles it nicely.
     }
 
     function updateImages() {
@@ -560,132 +555,9 @@
         }
     }
 
-    async function imageUrlToBase64(url) {
-        try {
-            const response = await fetch(url);
-            const blob = await response.blob();
-            return new Promise((resolve, reject) => {
-                const reader = new FileReader();
-                reader.onloadend = () => {
-                    const base64data = reader.result.split(',')[1];
-                    const mimeType = reader.result.split(',')[0].split(':')[1].split(';')[0];
-                    resolve({ data: base64data, mimeType });
-                };
-                reader.onerror = reject;
-                reader.readAsDataURL(blob);
-            });
-        } catch (e) {
-            console.error(e);
-            throw new Error("Could not process image (CORS or Invalid URL). Try uploading a file manually.");
-        }
-    }
-
-    async function handleAnalyze() {
-        if(!apiKey) return showError("API Key missing.");
-
-        const btn = els.btnAnalyze;
-        const originalText = btn.innerHTML;
-        btn.disabled = true;
-        btn.innerHTML = `<i data-lucide="loader-2" class="w-4 h-4 animate-spin"></i> Analyzing...`;
-        lucide.createIcons();
-        clearError();
-        els.analysisContainer.classList.add('hidden');
-
-        try {
-            // COLLECT IMAGES based on VIEW MODE
-            let imagesToAnalyze = [];
-            let promptText = "";
-
-            if (state.viewMode === 'slider') {
-                // Slider: Analyze Left vs Right
-                imagesToAnalyze.push({ src: state.images[state.viewLeft], label: "Left View" });
-                imagesToAnalyze.push({ src: state.images[state.viewRight], label: "Right View" });
-                promptText = "Analyze the differences between the Left View and Right View images. List visual changes, improvements, or differences in markdown bullet points.";
-            } else {
-                // Grid: Analyze ONLY Visible images
-                if(state.gridVisible[0]) imagesToAnalyze.push({ src: state.images[1], label: "Image A" });
-                if(state.gridVisible[1]) imagesToAnalyze.push({ src: state.images[2], label: "Image B" });
-                if(state.gridVisible[2]) imagesToAnalyze.push({ src: state.images[3], label: "Image C" });
-
-                if(imagesToAnalyze.length < 1) throw new Error("Please select at least one image to analyze.");
-                promptText = `Analyze the following ${imagesToAnalyze.length} images: ${imagesToAnalyze.map(i=>i.label).join(', ')}. Compare them and list key visual features or differences.`;
-            }
-
-            // Prepare Payload
-            const contentParts = [{ text: promptText }];
-
-            for(let item of imagesToAnalyze) {
-                const base64Data = await imageUrlToBase64(item.src);
-                contentParts.push({ inlineData: { mimeType: base64Data.mimeType, data: base64Data.data } });
-            }
-
-            const response = await fetch(
-                `https://generativelanguage.googleapis.com/v1beta/models/gemini-2.5-flash-preview-09-2025:generateContent?key=${apiKey}`,
-                {
-                    method: 'POST',
-                    headers: { 'Content-Type': 'application/json' },
-                    body: JSON.stringify({
-                        contents: [{ parts: contentParts }]
-                    })
-                }
-            );
-
-            const data = await response.json();
-            if (data.error) throw new Error(data.error.message);
-
-            const text = data.candidates?.[0]?.content?.parts?.[0]?.text || "No analysis generated.";
-
-            els.analysisText.textContent = text;
-            els.analysisContainer.classList.remove('hidden');
-
-        } catch (err) {
-            showError(err.message);
-        } finally {
-            btn.disabled = false;
-            btn.innerHTML = originalText;
-            lucide.createIcons();
-        }
-    }
-
-    async function handleGenerate(slotId) {
-        if(!apiKey) return showError("API Key missing.");
-
-        const prompt = els.genPrompt.value.trim();
-        if (!prompt) return showError("Please enter a prompt.");
-
-        const buttons = document.querySelectorAll('.btn-gen');
-        buttons.forEach(b => b.disabled = true);
-        clearError();
-
-        try {
-            const response = await fetch(
-                `https://generativelanguage.googleapis.com/v1beta/models/imagen-4.0-generate-001:predict?key=${apiKey}`,
-                {
-                    method: 'POST',
-                    headers: { 'Content-Type': 'application/json' },
-                    body: JSON.stringify({
-                        instances: [{ prompt: prompt }],
-                        parameters: { sampleCount: 1 }
-                    })
-                }
-            );
-
-            const data = await response.json();
-            if (data.error) throw new Error(data.error.message);
-
-            const predictions = data.predictions;
-            if (predictions && predictions.length > 0) {
-                const base64Image = `data:image/png;base64,${predictions[0].bytesBase64Encoded}`;
-                state.images[slotId] = base64Image;
-                updateImages();
-            } else {
-                throw new Error("No image generated.");
-            }
-        } catch (err) {
-            showError(err.message);
-        } finally {
-            buttons.forEach(b => b.disabled = false);
-        }
+    function showError(msg) {
+        els.errorBox.classList.remove('hidden');
+        els.errorText.textContent = msg;
     }
 
     // Start App
